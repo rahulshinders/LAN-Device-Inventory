@@ -322,8 +322,33 @@ class InventoryRequestHandler(http.server.BaseHTTPRequestHandler):
         </html>
         """
 
+import socket
+import threading
+
+def udp_discovery_listener():
+    UDP_IP = "0.0.0.0"
+    UDP_PORT = 8001
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((UDP_IP, UDP_PORT))
+    print(f"UDP Discovery listener started on port {UDP_PORT}")
+    
+    while True:
+        try:
+            data, addr = sock.recvfrom(1024)
+            message = data.decode('utf-8').strip()
+            if message == "LAN_INVENTORY_DISCOVERY_PING":
+                reply = f"LAN_INVENTORY_DISCOVERY_PONG:{PORT}"
+                sock.sendto(reply.encode('utf-8'), addr)
+        except Exception as e:
+            print(f"UDP Discovery error: {e}")
+
 def run_server():
     init_db()
+    
+    udp_thread = threading.Thread(target=udp_discovery_listener, daemon=True)
+    udp_thread.start()
+    
     with socketserver.TCPServer(("0.0.0.0", PORT), InventoryRequestHandler) as httpd:
         print(f"Server started on http://0.0.0.0:{PORT}")
         print(f"Expecting token: {SHARED_TOKEN}")

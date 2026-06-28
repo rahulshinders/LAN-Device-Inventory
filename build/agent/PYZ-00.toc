@@ -1,4 +1,4 @@
-('C:\\Users\\Cctech\\Projects\\LAN-Device-Inventory\\build\\InventoryAgent\\PYZ-00.pyz',
+('C:\\Users\\Cctech\\Projects\\LAN-Device-Inventory\\build\\agent\\PYZ-00.pyz',
  [('__future__', 'C:\\Python310\\lib\\__future__.py', 'PYMODULE'),
   ('_compat_pickle', 'C:\\Python310\\lib\\_compat_pickle.py', 'PYMODULE'),
   ('_compression', 'C:\\Python310\\lib\\_compression.py', 'PYMODULE'),

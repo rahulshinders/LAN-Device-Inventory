@@ -23,27 +23,35 @@ CONFIG_FILE = os.path.join(AGENT_DIR, 'agent_config.json')
 AGENT_EXE_NAME = 'LAN_Agent.exe'
 DEST_EXE_PATH = os.path.join(AGENT_DIR, AGENT_EXE_NAME)
 
-def prompt_for_config():
-    root = tk.Tk()
-    root.withdraw() # Hide the main window
+def discover_server():
+    import select
     
-    server_ip = simpledialog.askstring("LAN Inventory Setup", "Enter the Main Server IP Address:\n(e.g., 192.168.80.11)", parent=root)
-    if not server_ip:
-        sys.exit(0)
-        
-    token = simpledialog.askstring("LAN Inventory Setup", "Enter the Secret Token:\n(Default is my_secret_token)", initialvalue="my_secret_token", parent=root)
-    if not token:
-        sys.exit(0)
-        
-    server_url = f"http://{server_ip.strip()}:8000"
+    UDP_PORT = 8001
+    message = b"LAN_INVENTORY_DISCOVERY_PING"
     
-    os.makedirs(AGENT_DIR, exist_ok=True)
-    with open(CONFIG_FILE, 'w') as f:
-        json.dump({
-            "server_url": server_url,
-            "token": token.strip(),
-            "report_interval_seconds": 300
-        }, f)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    sock.settimeout(2.0)
+    
+    for attempt in range(3):
+        try:
+            sock.sendto(message, ('<broadcast>', UDP_PORT))
+            
+            while True:
+                ready = select.select([sock], [], [], 2.0)
+                if ready[0]:
+                    data, addr = sock.recvfrom(1024)
+                    response = data.decode('utf-8')
+                    if response.startswith("LAN_INVENTORY_DISCOVERY_PONG:"):
+                        port = response.split(":")[1]
+                        server_ip = addr[0]
+                        return f"http://{server_ip}:{port}"
+                else:
+                    break
+        except Exception:
+            pass
+            
+    return None
 
 def create_startup_shortcut():
     startup_folder = os.path.join(os.environ.get('APPDATA', ''), r'Microsoft\Windows\Start Menu\Programs\Startup')
@@ -80,9 +88,19 @@ def self_install():
 
     # This is the first run!
     if not os.path.exists(CONFIG_FILE):
-        prompt_for_config()
-        
-    os.makedirs(AGENT_DIR, exist_ok=True)
+        server_url = discover_server()
+        if not server_url:
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showerror("Discovery Failed", "Could not find the LAN Device Inventory server on the local network.\n\nMake sure the server is running on the main computer and you are on the same Wi-Fi.")
+            sys.exit(1)
+            
+        os.makedirs(AGENT_DIR, exist_ok=True)
+        with open(CONFIG_FILE, 'w') as f:
+            json.dump({
+                "token": "my_secret_token",
+                "report_interval_seconds": 300
+            }, f)
     
     # Copy ourselves to the destination
     try:
@@ -100,7 +118,7 @@ def self_install():
     
     root = tk.Tk()
     root.withdraw()
-    messagebox.showinfo("Success", "LAN Agent installed successfully!\n\nIt will now run silently in the background and automatically start when you log in.")
+    messagebox.showinfo("Success", "LAN Agent installed successfully!\n\nIt automatically found the server and will now run silently in the background.")
     sys.exit(0)
 
 def load_config():
@@ -286,8 +304,11 @@ def main():
     
     while True:
         try:
-            data = collect_data()
-            post_data(config, data)
+            server_url = discover_server()
+            if server_url:
+                config['server_url'] = server_url
+                data = collect_data()
+                post_data(config, data)
         except Exception as e:
             pass
         
